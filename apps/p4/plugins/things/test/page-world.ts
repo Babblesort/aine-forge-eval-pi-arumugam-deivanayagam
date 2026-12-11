@@ -170,6 +170,7 @@ export async function pageWorld(
 		readonly colorScheme?: "light" | "dark";
 		/** The test plugins in place of the components probe (one of them the page's root). */
 		readonly plugins?: readonly string[];
+		readonly leaveOut?: readonly string[];
 	} = {},
 ): Promise<PageWorld> {
 	let team = ids.workspace("");
@@ -178,7 +179,7 @@ export async function pageWorld(
 	const page = await openPage(
 		{
 			plugins: [...(options.plugins ?? PROBE), PLACES],
-			leaveOut: ["chrome", "home"],
+			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>

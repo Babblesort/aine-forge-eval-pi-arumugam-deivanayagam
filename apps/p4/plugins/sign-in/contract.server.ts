@@ -123,10 +123,10 @@ const Completed = union([
  * subject) to a person (making one for a new subject with `makes: "person"`, refusing it with `"none"`), replaces the
  * provider's groups of that person when it names them, and issues a sign-in; `identify` maps an identity to a person
  * the provider already knows (the owner link's: the machine's owner); `revokeIdentity` ends every sign-in of an
- * identity.
+ * identity. `find` reads existing identity mappings, for example for a directory picker.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		complete: method(
@@ -140,6 +140,11 @@ export const SignInFlow = signInPlugin.local("flow", {
 				kind: oneOf("browser", "device"),
 			}),
 			Completed,
+		),
+		/** Known identities among the supplied subjects, for a directory picker. */
+		find: method(
+			obj({ provider: str({ min: 1 }), subjects: arr(str({ min: 1 })) }),
+			arr(obj({ subject: str(), person: SignedInPerson })),
 		),
 		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),

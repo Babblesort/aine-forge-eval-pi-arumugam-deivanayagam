@@ -105,6 +105,13 @@ export const catalog = {
 		addPeopleRole: "Ihre Rolle",
 		addPeopleMissing: "Wähle zuerst jemanden aus.",
 		addPeopleGo: "Hinzufügen",
+		addPeopleOnPi: "Auf diesem Pi",
+		addPeopleDirectorySearch: (name: string) => `Suche nach Personen in ${name}.`,
+		addPeopleDirectoryLoading: "Verzeichnis wird geladen…",
+		addPeopleDirectoryUnavailable:
+			"Das Verzeichnis konnte nicht geladen werden. Du kannst weiterhin Personen auf diesem Pi hinzufügen.",
+		addPeopleDirectoryRecipient:
+			"Diese Person muss sich mit dem hier angezeigten Konto anmelden, um auf deine Freigabe zuzugreifen.",
 		addAgentPrivate: (name: string) =>
 			`${name} wird privat: Personen mit geerbten Rollen sehen es nicht mehr, außer Admins.`,
 		inviteLinkOpen: "Einladungslink",

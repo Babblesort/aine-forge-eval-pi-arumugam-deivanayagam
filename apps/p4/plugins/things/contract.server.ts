@@ -1004,6 +1004,30 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 	version: 1,
 });
 
+/** An external directory member: a nonempty stable sign-in subject, a name of 1–200 characters and optional email. */
+export type DirectoryMember = {
+	readonly subject: string;
+	readonly name: string;
+	readonly email?: string;
+};
+
+/** The active people directory, such as an organization's directory. Each call of `list` returns its current, verified members. */
+export type PeopleDirectoryValue = {
+	/** The name used by SignInFlow for this identity provider. */
+	readonly provider: string;
+	/** Stable within the provider (e.g. an organization ID); a fixed ID suffices for a provider with one directory. */
+	readonly directoryId: string;
+	/** The directory's display name, e.g. the organization name. */
+	readonly name: string;
+	list(context: Context): Promise<readonly DirectoryMember[]>;
+};
+
+/** The first active directory by plugin name, or undefined. Plugins may contribute a watchable to follow sign-in. */
+export const PeopleDirectory = thingsPlugin.registry<
+	PeopleDirectoryValue | undefined,
+	PeopleDirectoryValue | undefined
+>("people-directory", { version: 1 });
+
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
  * commit starts the store's `pi.things.sign-out` job, whose run calls it (and tries again until it

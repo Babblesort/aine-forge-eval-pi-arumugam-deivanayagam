@@ -122,6 +122,12 @@ export const page = thingsPlugin.messages(
 			addPeopleRole: "Their role",
 			addPeopleMissing: "Pick someone first.",
 			addPeopleGo: "Add",
+			addPeopleOnPi: "On this Pi",
+			addPeopleDirectorySearch: (name: string) => `Type to find people in ${name}.`,
+			addPeopleDirectoryLoading: "Loading the directory…",
+			addPeopleDirectoryUnavailable: "Couldn't load the directory. You can still add people on this Pi.",
+			addPeopleDirectoryRecipient:
+				"This person will need to sign in with the account listed here to open what you share.",
 			addAgentPrivate: (name: string) =>
 				`${name} becomes Private: people with inherited roles, but Admins, no longer see it.`,
 			inviteLinkOpen: "Invite link",

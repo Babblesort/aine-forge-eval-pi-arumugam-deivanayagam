@@ -21,8 +21,9 @@ export const USER = "ann@example.com";
 export type StandInOAuth = {
 	/** Whether a device code is approved at once (no `authorization_pending`). */
 	approveAtOnce: boolean;
-	/** The organization `/v1/context` names (its name is `ORGANIZATION_NAME` whatever its id). */
+	/** The organization `/v1/context` names. */
 	organization: string;
+	organizationName: string;
 	/** How long a new access token lasts, in seconds (the Pi takes it as expired a minute early). */
 	expiresIn: number;
 	/** Whether a refresh is refused (`invalid_grant`), as for a refresh token Radius revoked. */
@@ -64,6 +65,7 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 	const state: StandInOAuth = {
 		approveAtOnce: true,
 		organization: ORGANIZATION,
+		organizationName: ORGANIZATION_NAME,
 		expiresIn: 3600,
 		refuseRefresh: false,
 		holdRefresh: undefined,
@@ -131,7 +133,7 @@ export function oauthStandIn(gateway: () => string, bearer?: string): StandInOAu
 				}
 				send(response, 200, {
 					actor: { principal_id: "principal-1", principal_kind: "user", email: USER },
-					organization: { id: state.organization, name: ORGANIZATION_NAME },
+					organization: { id: state.organization, name: state.organizationName },
 				});
 				return true;
 			}

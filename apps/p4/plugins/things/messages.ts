@@ -30,6 +30,8 @@ export const messages = thingsPlugin.messages({
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",
 		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
+		directoryUnavailable: "The people directory is unavailable. Try again.",
+		directoryMemberGone: "This person is no longer available in the directory.",
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",

@@ -212,10 +212,13 @@ export {
 export { callerOf, callerOfPrincipal } from "../../../plugins/things/callers.ts";
 export {
 	abortWhenLost,
+	type DirectoryMember,
 	givesTo,
 	OneThing,
 	OwnerAccess,
 	People,
+	PeopleDirectory,
+	type PeopleDirectoryValue,
 	SecretRecords,
 	Things,
 } from "../../../plugins/things/contract.server.ts";

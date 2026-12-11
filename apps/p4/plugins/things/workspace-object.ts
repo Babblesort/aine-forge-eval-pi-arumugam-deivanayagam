@@ -6,10 +6,11 @@
 // nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each tick they hold grants its
 // members (Move: `removeThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`, `moveWorkspace`, `moveReport`;
 // Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`, `setShowsThings`; Share: `setRole`,
-// `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick `make` (`makeThing`,
-// `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of the things
-// store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records who set it
-// (`by`), the server's the things plugin's; a make keeps who did it (the person, the agent or the plugin) as history.
+// `addMember` (owners only), `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick
+// `make` (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything (decision 173). Writes go through
+// the things store; `addMember` first resolves the verified directory identity. A role a person or an agent sets is
+// by hand (source `manual`, no one's to take back) and records who set it (`by`), the server's the things plugin's;
+// a make keeps who did it (the person, the agent or the plugin) as history.
 // What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role) is
 // checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
 // World's until restored (target §8).
@@ -21,6 +22,8 @@ import {
 	CallerKey,
 	ChildRowOrder,
 	type FacetHost,
+	forbidden,
+	invalid,
 	NO_TIME,
 	nul,
 	type OrderedValueObserver,
@@ -30,7 +33,7 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey } from "@earendil-works/p4/v1/server";
+import { callerKey, SignInFlow } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
@@ -41,12 +44,16 @@ import {
 	heldIdOf,
 	INVITE_PATH,
 	OnPath,
+	OwnerAccess,
+	PeopleDirectory,
 	PiWorkspace,
 	ThingsStore,
 } from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
+import { currentDirectory, directoryUnavailable } from "./directory-picker-object.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
+import { messages } from "./messages.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_VIEW } from "./tables.ts";
@@ -84,6 +91,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const line = self.get(WorkspaceLineInfo, { workspace }).line;
 			const children = self.list("children", self.get(ChildRows, { workspace, callerKey: key }).rows).value;
 			const store = self.get(ThingsStore, {});
+			const directory = self.registry(PeopleDirectory);
 			// The admission's own source (`""` for Pi: one source per hold), its answer keyed by the resolved id.
 			const gives = self.get(Gives, { workspace: named, callerKey: key }).answers;
 			// The caller's own answer here: the index keeps its object while it is unchanged, so the info is not
@@ -143,6 +151,50 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					),
+				addMember: async ({ directory: asked, subject, thing, role }, ctx) => {
+					// Share alone is not enough: the directory belongs to the Pi's owners.
+					const { owner } = await ctx.get(OwnerAccess, { callerKey: key });
+					const requireOwner = () => {
+						if (!owner.value)
+							throw forbidden("things: the owner's only", { message: messages.message("ownersOnly") });
+					};
+					requireOwner();
+					const now = currentDirectory(directory.value, asked);
+					const member = (await now.list(ctx)).find((row) => row.subject === subject);
+					if (directory.value !== now) throw directoryUnavailable();
+					if (member === undefined)
+						throw invalid("args", "things: directory member no longer offered", {
+							message: messages.message("directoryMemberGone"),
+						});
+					const flow = await ctx.get(SignInFlow, {});
+					const [found] = await flow.find({ provider: now.provider, subjects: [subject] }, ctx);
+					let person = found?.person;
+					if (person === undefined || (await store.persons.one.page({ person }, 1, ctx)).items.length === 0) {
+						requireOwner();
+						if (directory.value !== now) throw directoryUnavailable();
+						// Concurrent first adds or a first sign-in can race: the last identity mapping wins.
+						person = await store.createPerson(
+							{ name: member.name, madeBy: { kind: "provider", name: now.provider } },
+							ctx,
+						);
+						await flow.identify({ provider: now.provider, subject, person }, ctx);
+					}
+					requireOwner();
+					if (directory.value !== now) throw directoryUnavailable();
+					await store.setRole(
+						{
+							workspace,
+							...(thing === undefined ? {} : { thing }),
+							party: { kind: "person", person },
+							role,
+							caller,
+							source,
+							by: actor,
+						},
+						ctx,
+					);
+					return person;
+				},
 				unsetRole: ({ party, thing }, ctx) =>
 					store.unsetRole({ workspace, ...(thing === undefined ? {} : { thing }), party, caller }, ctx),
 				setPrivate: ({ private: closed }, ctx) => store.setPrivate({ workspace, private: closed, caller }, ctx),

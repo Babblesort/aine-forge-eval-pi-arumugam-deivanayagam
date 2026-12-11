@@ -12,6 +12,7 @@ import { serveGives } from "./admission.ts";
 import {
 	AccessHandles,
 	KindHooks,
+	PeopleDirectory,
 	Selections,
 	SignOuts,
 	ThingInterfaces,
@@ -21,6 +22,7 @@ import {
 } from "./contract.server.ts";
 import { pluginPathOf } from "./contract.ts";
 import { serveDefaultApp } from "./default-app-object.ts";
+import { serveDirectoryPicker } from "./directory-picker-object.ts";
 import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
@@ -62,6 +64,7 @@ export default defineFacet((host) => {
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
+	host.serve(PeopleDirectory, { compose: (table) => table.find(({ value }) => value !== undefined)?.value });
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
@@ -97,6 +100,7 @@ export default defineFacet((host) => {
 	servePerson(host);
 	serveDefaultApp(host);
 	serveOwnerAccess(host);
+	serveDirectoryPicker(host);
 	serveMyMarks(host);
 });
 

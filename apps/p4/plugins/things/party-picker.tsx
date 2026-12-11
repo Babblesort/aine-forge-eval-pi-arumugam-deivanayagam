@@ -14,6 +14,8 @@ import {
 	ChoiceRow,
 	compareNames,
 	matchesWords,
+	PersonInitial,
+	RowHeading,
 	RowNote,
 	SearchField,
 	useAction,
@@ -24,9 +26,18 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
+import type { DirectoryRow } from "./directory-picker.ts";
+import type { DirectoryState } from "./directory-picker-page.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
+import styles from "./party-picker.module.css";
+
+type DirectoryChoices = {
+	readonly state: DirectoryState;
+	readonly picked: string | undefined;
+	readonly onPick: (member: DirectoryRow) => void;
+};
 
 /**
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
@@ -39,6 +50,7 @@ export function PartyPicker({
 	parties,
 	label,
 	picked,
+	directory,
 	disabled = false,
 	onPick,
 }: {
@@ -47,6 +59,7 @@ export function PartyPicker({
 	readonly parties?: "persons";
 	readonly label: string;
 	readonly picked?: string;
+	readonly directory?: DirectoryChoices;
 	readonly disabled?: boolean;
 	readonly onPick: (row: PickerRow) => void;
 }) {
@@ -68,7 +81,14 @@ export function PartyPicker({
 			{purpose === "agents" ? (
 				<AgentRows query={query} render={render} workspace={workspace} />
 			) : (
-				<WholeRows parties={parties} query={query} render={render} workspace={workspace} />
+				<WholeRows
+					parties={parties}
+					query={query}
+					render={render}
+					workspace={workspace}
+					directory={directory}
+					disabled={disabled}
+				/>
 			)}
 		</Stack>
 	);
@@ -109,11 +129,15 @@ function WholeRows({
 	parties,
 	query,
 	render,
+	directory,
+	disabled,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly parties: "persons" | undefined;
 	readonly query: string;
 	readonly render: (row: PickerRow) => ReactNode;
+	readonly directory: DirectoryChoices | undefined;
+	readonly disabled: boolean;
 }) {
 	const picker = usePicker(workspace, { purpose: "people" });
 	const rows = picker.kind === "ready" ? picker.rows : undefined;
@@ -125,7 +149,114 @@ function WholeRows({
 				.sort(compareNames),
 		[rows, parties, query],
 	);
-	return <Rows hold={matching === undefined ? picker : { kind: "ready", rows: matching }} render={render} />;
+	const local: WholeHold<PickerRow> = matching === undefined ? picker : { kind: "ready", rows: matching };
+	if (directory === undefined) return <Rows hold={local} render={render} />;
+	return <DirectoryRows local={local} query={query} directory={directory} render={render} disabled={disabled} />;
+}
+
+function DirectoryRows({
+	local,
+	query,
+	directory,
+	render,
+	disabled,
+}: {
+	readonly local: WholeHold<PickerRow>;
+	readonly query: string;
+	readonly directory: DirectoryChoices;
+	readonly render: (row: PickerRow) => ReactNode;
+	readonly disabled: boolean;
+}) {
+	const { t } = useMessages(page);
+	const { state } = directory;
+	const members = state.kind === "ready" ? state.members : undefined;
+	const localRows = local.kind === "ready" ? local.rows : undefined;
+	const matching = useMemo(() => {
+		if (members === undefined || query.trim() === "") return [];
+		const people = new Set(localRows?.flatMap((row) => (row.party.kind === "person" ? [row.party.person] : [])));
+		return members
+			.filter(
+				(row) =>
+					(row.person === undefined || !people.has(row.person)) &&
+					matchesWords(`${row.name} ${row.email ?? ""}`, query),
+			)
+			.sort(
+				(a, b) =>
+					a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+					(a.email ?? "").localeCompare(b.email ?? ""),
+			);
+	}, [members, query, localRows]);
+	return (
+		<div className={styles.results}>
+			{local.kind === "failed" ? <ErrorLine failure={local.error} /> : null}
+			{localRows !== undefined && localRows.length > 0 ? (
+				<>
+					<RowHeading>{t("addPeopleOnPi")}</RowHeading>
+					<ChoiceList>{localRows.map(render)}</ChoiceList>
+				</>
+			) : null}
+			{state.kind === "loading" ? <RowNote>{t("addPeopleDirectoryLoading")}</RowNote> : null}
+			{state.kind === "failed" ? (
+				<RowNote data={{ "data-directory-people-failed": "" }}>{t("addPeopleDirectoryUnavailable")}</RowNote>
+			) : null}
+			{state.kind === "ready" ? (
+				<>
+					{query.trim() === "" ? (
+						<RowNote data={{ "data-directory-people-ready": "" }}>
+							{t("addPeopleDirectorySearch", state.name)}
+						</RowNote>
+					) : null}
+					{matching.length > 0 ? (
+						<>
+							<RowHeading>{state.name}</RowHeading>
+							<ChoiceList>
+								{matching.map((member) => (
+									<DirectoryChoice
+										key={member.subject}
+										member={member}
+										directory={directory}
+										disabled={disabled}
+									/>
+								))}
+							</ChoiceList>
+						</>
+					) : null}
+					{query.trim() !== "" && localRows?.length === 0 && matching.length === 0 ? (
+						<RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>
+					) : null}
+				</>
+			) : null}
+		</div>
+	);
+}
+
+function DirectoryChoice({
+	member,
+	directory,
+	disabled,
+}: {
+	readonly member: DirectoryRow;
+	readonly directory: DirectoryChoices;
+	readonly disabled: boolean;
+}) {
+	const Icon = useMemo(() => () => <PersonInitial name={member.name} />, [member.name]);
+	return (
+		<ChoiceRow
+			data={{ "data-directory-person": member.subject }}
+			Icon={Icon}
+			name={
+				<span className={styles.person}>
+					<span>{member.name}</span>
+					{member.email === undefined || member.name === member.email ? null : (
+						<span className={styles.email}>{member.email}</span>
+					)}
+				</span>
+			}
+			end={directory.picked === member.subject ? <CheckIcon /> : undefined}
+			disabled={disabled}
+			onChoose={() => directory.onPick(member)}
+		/>
+	);
 }
 
 /** The sessions' agents offered for `query` (debounced), a page at a time, in the walk's order. */

@@ -344,6 +344,7 @@ describe("the entry points", () => {
 			"OneThing",
 			"OwnerAccess",
 			"People",
+			"PeopleDirectory",
 			"Preferences",
 			"RadiusAccess",
 			"RemoteExecutionEnv",

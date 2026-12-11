@@ -170,7 +170,7 @@ describe("the rows", () => {
 // server object, which only its own facets call and which restart with it; no stored member changed. The archive list
 // across the subtree changed `ArchivedRow` (`parent`, `archivedAt`; no `sort`) and its order: `ArchivedList` version 2.
 // A workspace's make took starter things until a make request stopped naming any: `Workspace` version 2, the store's
-// version 6.
+// version 6. Adding directory sharing moved `Workspace` to version 3.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -181,7 +181,7 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 2, "164876e45567700f"],
-			["pi.things.workspace", 2, "e4266f3698729fcf"],
+			["pi.things.workspace", 3, "a994836d40ebeb34"],
 			["pi.things.store", 6, "25eb4aef165cbb3e"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);

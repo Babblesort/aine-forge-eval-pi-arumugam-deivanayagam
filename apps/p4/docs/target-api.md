@@ -159,7 +159,8 @@ a checkout's cargo build, then the installed pi-env's `bin/`; `for(system)`, a r
 when set, else the installed `bin/`), the sessions plugin's `SessionStart` (the session worker's object the server holds
 to start it, section 9), the providers plugin's `listOffers` (whether `SessionModels` offers a model, section 14), and `NEW_AGENTS` (the caller key of a new session's own agents in a workspace, whose answers
 `givesTo` and `Gives` give: what they would get there, its models and machines, section 11), `abortWhenLost`
-*(reference)*, `OwnerAccess` and `admitOwner` (an owner-only object's admission, section 10); the base's `SessionAccess`
+*(reference)*, `OwnerAccess` and `admitOwner` (an owner-only object's admission, section 10), `PeopleDirectory` with
+`PeopleDirectoryValue` and `DirectoryMember` (an optional organization directory for Add people, section 10); the base's `SessionAccess`
 (section 9: declared by the base, served by the sessions plugin), `callerKey`, `ServerRuntime` (the registry and its
 type; `apply`, the base's one apply path, answers `ApplyResult`: the rollout, `restartNeeded`, `comparison` (a
 `BaseComparison` over the bases `ServerBase`) and the apply's `record`; `plugins`, the live view `control.plugins`
@@ -1795,7 +1796,7 @@ removes and renames in every session below P.
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` with `moveReport({ workspace, to })` (moves it with its subtree, Move here and at `to`: "Moving a workspace", below). Linking is dropped: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Show things from above" switch); hidden rows in lists |
-| **Share** (`share`) | Admin | `setRole`, `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup` (section 10); the picker (`usePicker`, section 14) |
+| **Share** (`share`) | Admin | `setRole`, `addMember` (owners only), `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup` (section 10); the picker (`usePicker`, section 14) |
 
 - **`info`, `children` and `makes`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by `present`:
   present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings, touchedAt, attention,
@@ -3146,6 +3147,19 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the link's page
   posts the fragment's token, which never reaches a server log.
 
+- **Organization people in Share.** A server plugin contributes `PeopleDirectory` as a value or a watchable
+  (`undefined` while unavailable). The first active contribution by plugin name supplies the directory. Its
+  `provider` is the identity provider's name in `SignInFlow`, `directoryId` identifies the current directory
+  within the provider, `name` is its heading, and `list(context)` returns current verified members (stable provider
+  subjects, names of 1–200 characters, optional emails). The provider's credentials and requests stay server-side.
+  An owner searches the directory alongside local people; `SignInFlow.find` reads existing identity mappings.
+  The workspace's `addMember` call (Share and owner only) checks current directory membership, creates a person
+  when needed and maps it with `identify` without issuing a sign-in, then writes a role with the existing Share
+  checks. For now, simultaneous first adds or sign-in can race, leaving
+  a role on a duplicate person: the last identity mapping wins. With no directory provider installed, the
+  local picker works as before. Radius contributes while its account shows signed in, not while a device code is
+  pending; it is one contributor, not a dependency of sharing.
+
 ---
 
 ## 11. Roles: who may
@@ -4444,6 +4458,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
+| server | `PeopleDirectory` (`pi.things.people-directory`) | the active organization directory for Share (`PeopleDirectoryValue`): a provider name, directory id, display name and verified member listing; the first active contribution by plugin name, undefined with none (section 10) | new |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `SignedOutPageScripts` (`pi.signed-out-page-scripts`) | plain script a page with no sign-in runs (`SignedOutPageScript`, run as section 10 says: the host bridge's tells the page's host, ERNDL-1474) (new) | |

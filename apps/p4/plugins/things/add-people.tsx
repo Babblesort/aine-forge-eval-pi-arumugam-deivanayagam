@@ -1,7 +1,8 @@
 // Share's Add people (target §14, §18), in a sheet on the make step's frame and the settings rows: Who (People and
 // groups, or Agents: the picker's `people` or the sessions' agents, `useAgentsPicker`), the one to add picked from the
 // searched rows (✓ on it), Their role (a pick of the rungs, Viewer first, the least), then one Add in the foot (held
-// with "Pick someone first." until one is picked): one `setRole` here or on the thing. A session's agents given a role
+// with "Pick someone first." until one is picked): `setRole` for a local party or `addMember` for a directory member.
+// A session's agents given a role
 // outside their session make that session Private in the same commit (target §11, "A setup agent"): the sheet says so
 // before Add, as Private's switch names who stops coming in, unless the session is Private already; while that is
 // unknown it says so and Add waits. A refusal (a party no longer offered, a group outside its subtree) is shown in
@@ -23,6 +24,8 @@ import {
 import { type ReactNode, useState } from "react";
 import { sessionWorkspace } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
+import type { DirectoryIdentity, DirectoryRow } from "./directory-picker.ts";
+import { useDirectoryPicker } from "./directory-picker-page.ts";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -52,8 +55,17 @@ export function AddPeople({
 	const { sheet, open } = useDialog(onClose);
 	const action = useAction();
 	const [among, setAmong] = useState<"people" | "agents">("people");
-	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
+	const [selection, setPicked] = useState<Picked | undefined>(undefined);
 	const [role, setRole] = useState<Rung>("viewer");
+	const directory = useDirectoryPicker(open && among === "people");
+	const picked =
+		selection?.kind === "directory" &&
+		(directory?.kind !== "ready" ||
+			directory.identity.provider !== selection.identity.provider ||
+			directory.identity.directoryId !== selection.identity.directoryId)
+			? undefined
+			: selection;
+	const local = picked?.kind === "local" ? picked.row : undefined;
 	if (!open) return null;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addPeople")}>
@@ -77,9 +89,21 @@ export function AddPeople({
 					disabled={action.pending}
 					key={among}
 					label={among === "agents" ? t("addAgentsFind") : t("addPeopleFind")}
-					onPick={setPicked}
-					picked={picked?.partyKey}
+					onPick={(row) => setPicked({ kind: "local", row })}
+					picked={local?.partyKey}
 					purpose={among}
+					directory={
+						directory === undefined
+							? undefined
+							: {
+									state: directory,
+									picked: picked?.kind === "directory" ? picked.member.subject : undefined,
+									onPick: (member) => {
+										if (directory.kind === "ready")
+											setPicked({ kind: "directory", member, identity: directory.identity });
+									},
+								}
+					}
 					workspace={workspace}
 				/>
 				<RowList>
@@ -91,12 +115,13 @@ export function AddPeople({
 						value={role}
 					/>
 				</RowList>
-				<SessionPrivacy session={picked === undefined ? undefined : outsideSession(picked, home)}>
+				{picked?.kind === "directory" ? <RowNote>{t("addPeopleDirectoryRecipient")}</RowNote> : null}
+				<SessionPrivacy session={local === undefined ? undefined : outsideSession(local, home)}>
 					{(privacy) => (
 						<>
-							{privacy === "stays" || picked === undefined ? null : (
+							{privacy === "stays" || local === undefined ? null : (
 								<RowNote data={{ "data-things-add-agent-private": "" }}>
-									{t("addAgentPrivate", label(picked.party, picked.name))}
+									{t("addAgentPrivate", label(local.party, local.name))}
 								</RowNote>
 							)}
 							<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
@@ -113,10 +138,26 @@ export function AddPeople({
 										picked === undefined
 											? undefined
 											: action.run(async (ctx) => {
-													await share.setRole(
-														{ party: picked.party, role, ...(thing === undefined ? {} : { thing }) },
-														ctx,
-													);
+													if (picked.kind === "local") {
+														await share.setRole(
+															{
+																party: picked.row.party,
+																role,
+																...(thing === undefined ? {} : { thing }),
+															},
+															ctx,
+														);
+													} else {
+														await share.addMember(
+															{
+																directory: picked.identity,
+																subject: picked.member.subject,
+																role,
+																...(thing === undefined ? {} : { thing }),
+															},
+															ctx,
+														);
+													}
 													sheet.close();
 												})
 									}
@@ -131,6 +172,10 @@ export function AddPeople({
 		</SheetFrame>
 	);
 }
+
+type Picked =
+	| { readonly kind: "local"; readonly row: PickerRow }
+	| { readonly kind: "directory"; readonly member: DirectoryRow; readonly identity: DirectoryIdentity };
 
 /**
  * What the row does to a session's Private: `goes` (the session goes Private with it), `stays` (no session's agents

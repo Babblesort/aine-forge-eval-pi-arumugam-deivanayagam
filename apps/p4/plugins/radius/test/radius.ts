@@ -37,6 +37,10 @@ export type StandInRadius = {
 	/** The sign-in side. */
 	readonly oauth: StandInOAuth;
 	readonly machines: StandInMachine[];
+	/** Organization directory entries and whether the directory endpoint is available. */
+	readonly members: { user_id: string; email: string; display_name?: string }[];
+	directoryDown: boolean;
+	directoryReads(): number;
 	/** The heads the channels sent, in order. */
 	readonly heads: unknown[];
 	/** The enrollments asked for (their bodies). */
@@ -67,6 +71,7 @@ export async function startRadius(): Promise<StandInRadius> {
 	let broken: { body: unknown } | undefined;
 	let open = 0;
 	let listings = 0;
+	let directoryReads = 0;
 	let gateway = "";
 	const oauth = oauthStandIn(() => gateway, BEARER);
 	const server: Server = createServer((request, response) => {
@@ -85,6 +90,12 @@ export async function startRadius(): Promise<StandInRadius> {
 			return answer(response, 401, { error: echo });
 		}
 		const url = new URL(request.url ?? "/", "http://radius");
+		if (request.method === "GET" && url.pathname === `/v1/organizations/${stand.oauth.organization}/members`) {
+			directoryReads++;
+			return stand.directoryDown
+				? answer(response, 500, { error: echo })
+				: answer(response, 200, { ok: true, members: stand.members });
+		}
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
 			if (stand.listingDown) return answer(response, 500, { error: echo });
@@ -176,6 +187,9 @@ export async function startRadius(): Promise<StandInRadius> {
 		gateway,
 		oauth,
 		machines,
+		members: [],
+		directoryDown: false,
+		directoryReads: () => directoryReads,
 		heads,
 		enrollments,
 		open: () => open,

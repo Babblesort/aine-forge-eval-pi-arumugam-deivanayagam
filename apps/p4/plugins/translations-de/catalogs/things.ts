@@ -24,6 +24,8 @@ export const catalog = {
 		tickChange: "Mitglieder ändern",
 		notOffered:
 			"Diese Person kann hier nicht hinzugefügt werden: Weise ihr zuerst eine Rolle an einem gemeinsamen Ort zu oder lade sie ein.",
+		directoryUnavailable: "Das Personenverzeichnis ist nicht verfügbar. Versuche es erneut.",
+		directoryMemberGone: "Diese Person ist im Verzeichnis nicht mehr verfügbar.",
 		markBelow: "Hier wurde bereits ein neuerer Wert gespeichert.",
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",

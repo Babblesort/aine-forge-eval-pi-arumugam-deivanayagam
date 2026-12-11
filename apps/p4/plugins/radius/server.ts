@@ -11,6 +11,8 @@ import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import {
 	MachineHosts,
 	ModelDefinitions,
+	PeopleDirectory,
+	type PeopleDirectoryValue,
 	RadiusAccess,
 	type RadiusAccessValue,
 	ServerCommands,
@@ -24,6 +26,7 @@ import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
 import { serveModels } from "./models.ts";
+import { directoryOf } from "./people-directory.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -53,21 +56,32 @@ export default defineFacet((host, self) => {
 	contribute(host, radiusPlugin.id("access"), (object) => {
 		const signIn = object.get(RadiusSignIn, {});
 		const access = object.writable<RadiusAccessValue | undefined>(undefined);
+		const directory = object.writable<PeopleDirectoryValue | undefined>(undefined);
 		let shown: string | undefined;
 		// A new value for each sign-in (its id is new), the same one while it lasts: readers tell an access that is gone by
 		// identity, and its tokens are that sign-in's only.
-		const follow = (value: SignedIn) => {
-			if (value?.signIn === shown) return;
-			shown = value?.signIn;
-			access.set(value === null ? undefined : accessOf(value, signIn));
+		const follow = () => {
+			const value = signIn.access.value;
+			const changed = value?.signIn !== shown;
+			if (changed) {
+				shown = value?.signIn;
+				access.set(value === null ? undefined : accessOf(value, signIn));
+			}
+			const account = signIn.account.value;
+			const now = access.value;
+			// The account shows a device code instead of the name during sign-in; hide only the directory then.
+			if (now === undefined || account.status !== "signedIn") directory.set(undefined);
+			else if (changed || directory.value === undefined) directory.set(directoryOf(now, account.organization));
 		};
 		// Set before the object goes live, so the registry has the sign-in from its first value on.
 		object.open(
-			async () => follow(signIn.access.value),
+			async () => follow(),
 			() => {},
 		);
-		object.on(signIn.access, ({ value }) => follow(value));
+		object.on(signIn.access, follow);
+		object.on(signIn.account, follow);
 		object.contribute(RadiusAccess, access);
+		object.contribute(PeopleDirectory, directory);
 	});
 	// One contribution per object and registry: an object per command.
 	for (const command of RADIUS_COMMANDS) {
