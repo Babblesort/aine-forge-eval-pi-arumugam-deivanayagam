@@ -34,7 +34,7 @@ export function useDirectoryPicker(open: boolean): DirectoryState | undefined {
 		if (!open || provider === undefined || directoryId === undefined || ref === undefined) return;
 		const identity = { provider, directoryId };
 		const controller = new AbortController();
-		void ref.list(identity, withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).then(
+		void ref.members(identity, withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).then(
 			(members) => {
 				if (!controller.signal.aborted) setLoaded({ identity, members, ref });
 			},

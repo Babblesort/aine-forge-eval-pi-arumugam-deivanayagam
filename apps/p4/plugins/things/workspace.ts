@@ -28,7 +28,6 @@ import {
 	obj,
 	oneOf,
 	opt,
-	PersonId,
 	type Schema,
 	Server,
 	type Static,
@@ -42,7 +41,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, OpensWith, Party, RowSummary, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
-import { DirectoryIdentity } from "./directory-picker.ts";
+import { PartySelection } from "./directory-picker.ts";
 import { reachesOf } from "./interface.ts";
 import { type KindInfo, kindOf, type Make, type MakeDeclaration, makeOf } from "./kind.ts";
 import { ChildRow, InviteUses } from "./lists.ts";
@@ -112,12 +111,12 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
  * `removeWorkspace`, `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith`
  * (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the
- * people calls (`setRole`, `addMember`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give
+ * people calls (`setRole`, `addParty`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give
  * a role is `PickerList`'s or `DirectoryPicker`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
-	// 3: adds `addMember` for directory sharing; 2: `makeWorkspace` takes no starter things.
-	version: 3,
+	// 4: directory sharing for people and groups.
+	version: 4,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -188,11 +187,8 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		 * for a session's agents outside their session makes that session Private in the same commit.
 		 */
 		setRole: method(obj({ party: Party, role: Role, extras: opt(arr(str({ max: 200 }))), thing: opt(ThingId) })),
-		/** Shares here or on `thing` with a verified directory member, creating a Pi person if needed. Owners only. */
-		addMember: method(
-			obj({ directory: DirectoryIdentity, subject: str(), thing: opt(ThingId), role: Rung }),
-			PersonId,
-		),
+		/** Shares here or on `thing` with a selected party. Directory recipients require ownership. */
+		addParty: method(obj({ party: PartySelection, thing: opt(ThingId), role: Rung }), Party),
 		/** Removes `party`'s row here, or on `thing` ("Use inherited"). */
 		unsetRole: method(obj({ party: Party, thing: opt(ThingId) })),
 		/** Private: rows from above stop here (an Admin row from above passes). */
@@ -250,7 +246,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 			label: messages.message("tickShare"),
 			gives: [
 				"setRole",
-				"addMember",
+				"addParty",
 				"unsetRole",
 				"setPrivate",
 				"invite",

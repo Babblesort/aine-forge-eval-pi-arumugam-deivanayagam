@@ -1,7 +1,7 @@
 // The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller,
 // admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
-// `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
-// (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
+// `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info
+// follows the group's row (an external group can be renamed; a gone group's row denies its holders); its members are
 // read live from the things store, whole; an added member is checked against the picker at the write's turn.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
@@ -9,7 +9,6 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
-	constant,
 	deny,
 	type FacetHost,
 	type GroupId,
@@ -21,7 +20,8 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import type { GroupAccess as Access } from "./access-rules.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, GroupAccess, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, GroupAccess, PeopleDirectory, ThingsStore } from "./contract.server.ts";
+import { directoryUse, resolveDirectoryPerson } from "./directory-person.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
 
@@ -37,16 +37,22 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 		Group,
 		({ group }, principal, { info }, self) => {
 			const store = self.get(ThingsStore, {});
+			const directory = self.registry(PeopleDirectory);
+			const found = self.liveQuery(store.groups.one, { group }, { first: 1 });
 			const by = sourceOfPrincipal(principal);
 			const caller = callerOfPrincipal(principal);
 			return {
-				info: constant(info),
+				info: self.derive([found], ([{ rows }]) => rows[0] ?? info),
 				// A `listOf` member read whole: read only while the caller watches it. The rows as the query maps them:
 				// an unchanged member keeps its object, so a change costs what changed.
 				members: self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value,
-				addMember: async ({ person }, ctx) => {
-					await store.addToGroup({ group, person, source: by, caller }, ctx);
-					return null;
+				addMember: async (member, ctx) => {
+					if (member.kind === "person")
+						return store.addToGroup({ group, person: member.person, source: by, caller }, ctx);
+					const { now, check } = await directoryUse(directory, member.directory, callerKey(principal), ctx);
+					const person = await resolveDirectoryPerson(now, member.subject, check, ctx);
+					check();
+					return store.addToGroup({ group, person, source: by, caller }, ctx);
 				},
 				removeMember: ({ person }, ctx) => store.removeMember({ group, person }, ctx),
 			};

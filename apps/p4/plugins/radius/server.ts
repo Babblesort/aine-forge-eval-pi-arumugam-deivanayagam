@@ -26,7 +26,7 @@ import { serveMachines } from "./machines.ts";
 import { serveMcpSync } from "./mcp-sync.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
 import { serveModels } from "./models.ts";
-import { directoryOf } from "./people-directory.ts";
+import { directoryOf, followGroups } from "./people-directory.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
@@ -82,6 +82,7 @@ export default defineFacet((host, self) => {
 		object.on(signIn.account, follow);
 		object.contribute(RadiusAccess, access);
 		object.contribute(PeopleDirectory, directory);
+		followGroups(object, directory);
 	});
 	// One contribution per object and registry: an object per command.
 	for (const command of RADIUS_COMMANDS) {

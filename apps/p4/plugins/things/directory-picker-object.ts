@@ -6,6 +6,7 @@ import { PeopleDirectory, type PeopleDirectoryValue } from "./contract.server.ts
 import { type DirectoryIdentity, DirectoryPicker } from "./directory-picker.ts";
 import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
+import { directoryGroupId } from "./provider-group.ts";
 
 /** Serves the active directory only to the Pi's owners. */
 export function serveDirectoryPicker(host: FacetHost<P4Principal>): void {
@@ -19,9 +20,16 @@ export function serveDirectoryPicker(host: FacetHost<P4Principal>): void {
 			const flow = self.get(SignInFlow, {});
 			return {
 				info,
-				list: async (asked, ctx) => {
+				groups: async (asked, ctx) => {
 					const now = currentDirectory(directory.value, asked);
-					const members = await now.list(ctx);
+					if (now.groups === undefined) return [];
+					const groups = await now.groups(ctx);
+					if (directory.value !== now) throw directoryUnavailable();
+					return groups.map(({ subject, name }) => ({ subject, name, group: directoryGroupId(asked, subject) }));
+				},
+				members: async (asked, ctx) => {
+					const now = currentDirectory(directory.value, asked);
+					const members = await now.members(ctx);
 					const mapped = await flow.find(
 						{ provider: now.provider, subjects: members.map(({ subject }) => subject) },
 						ctx,

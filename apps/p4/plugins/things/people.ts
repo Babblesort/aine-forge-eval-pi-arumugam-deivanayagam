@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { THINGS } from "./callers.ts";
+import type { ProviderGroups } from "./contract.server.ts";
 import {
 	ManagedBy,
 	managedByKey,
@@ -36,9 +37,11 @@ import {
 	sourceKey,
 	takenByRemoveMember,
 } from "./contract.ts";
+import type { DirectoryIdentity } from "./directory-picker.ts";
 import { InviteUses } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { directoryGroupId, directoryGroupPrefix, isDirectoryGroup } from "./provider-group.ts";
 import type { Rung } from "./rungs.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
@@ -219,9 +222,14 @@ export class PeopleWrites {
 	}
 
 	/** Makes a group managed by `managedBy`; answers its id. */
-	async makeGroup(tx: Tx, { name, managedBy }: { name: string; managedBy: ManagedBy }): Promise<GroupId> {
-		// A group's id is made here.
-		const group = crypto.randomUUID() as GroupId;
+	async makeGroup(
+		tx: Tx,
+		{
+			name,
+			managedBy,
+			group = crypto.randomUUID() as GroupId,
+		}: { name: string; managedBy: ManagedBy; group?: GroupId },
+	): Promise<GroupId> {
 		tx.put(this.#t.groups, { group, name, managedBy, managedByKey: managedByKey(managedBy) });
 		return group;
 	}
@@ -245,42 +253,109 @@ export class PeopleWrites {
 	}
 
 	/**
-	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the
-	 * provider's groups of a missing name is made, managed by the provider): the person's rows of the provider's source
-	 * (index `by_person`), and the provider's groups (index `by_manager`, few).
+	 * Replaces a person's provider memberships in the given directory, or their name-based groups. Directory groups
+	 * have stable ids; name-only providers reuse their existing groups by name. Other scopes and sources stay intact.
 	 */
 	async setProviderGroups(
 		tx: Tx,
-		{ provider, person, groups: names }: { provider: string; person: PersonId; groups: readonly string[] },
+		{ provider, person, groups }: { provider: string; person: PersonId; groups: ProviderGroups },
 	): Promise<null> {
 		await this.#mustBePerson(tx, person);
 		const source: Source = { kind: "provider", name: provider };
 		const key = sourceKey(source);
-		const manager = managedByKey(source);
-		const byName = new Map<string, GroupId>();
-		for await (const row of tx.rows(
-			this.#t.groups,
-			query(Groups).where((g) => eq(g.managedByKey, manager)),
-		)) {
-			byName.set(row.name, row.group);
-		}
 		const wanted = new Set<GroupId>();
-		for (const name of names) {
-			let group = byName.get(name);
-			if (group === undefined) {
-				group = await this.makeGroup(tx, { name, managedBy: source });
-				byName.set(name, group);
+		const scope =
+			groups.kind === "directory" ? directoryGroupPrefix({ provider, directoryId: groups.directoryId }) : undefined;
+		if (groups.kind === "directory") {
+			for (const { subject, name } of groups.groups) {
+				const group = directoryGroupId({ provider, directoryId: groups.directoryId }, subject);
+				await this.#ensureDirectoryGroup(tx, { group, name, provider });
+				wanted.add(group);
 			}
-			wanted.add(group);
+		} else {
+			const byName = new Map<string, GroupId>();
+			for await (const row of tx.rows(
+				this.#t.groups,
+				query(Groups).where((g) => eq(g.managedByKey, managedByKey(source))),
+			)) {
+				if (!isDirectoryGroup(row.group)) byName.set(row.name, row.group);
+			}
+			for (const name of groups.names) {
+				let group = byName.get(name);
+				if (group === undefined) {
+					group = await this.makeGroup(tx, { name, managedBy: source });
+					byName.set(name, group);
+				}
+				wanted.add(group);
+			}
 		}
 		const rows = query(GroupMembers).where((m) => eq(m.person, person));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
-			if (row.sourceKey === key && !wanted.delete(row.group)) {
+			if (
+				row.sourceKey === key &&
+				(scope === undefined ? !isDirectoryGroup(row.group) : row.group.startsWith(scope)) &&
+				!wanted.delete(row.group)
+			) {
 				tx.delete(this.#t.groupMembers, { group: row.group, person, sourceKey: key });
 			}
 		}
 		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
 		return null;
+	}
+
+	/** Withdraws directory memberships when their authority is no longer available. */
+	clearDirectoryGroups(tx: Tx, groups: Iterable<{ group: GroupId }>, except?: DirectoryIdentity): null {
+		const prefix = except === undefined ? undefined : directoryGroupPrefix(except);
+		for (const { group } of groups) {
+			if (isDirectoryGroup(group) && (prefix === undefined || !group.startsWith(prefix)))
+				tx.deleteWhere(this.#t.groupMembers, (m) => eq(m.group, group));
+		}
+		return null;
+	}
+
+	/** Replaces the memberships of existing directory groups, creating only the group explicitly selected in Share. */
+	async setDirectoryGroups(
+		tx: Tx,
+		directory: DirectoryIdentity,
+		imported: readonly GroupId[],
+		groups: readonly { subject: string; name: string; members: readonly PersonId[] }[],
+		selected?: string,
+	): Promise<GroupId | null> {
+		const source = { kind: "provider", name: directory.provider } as const;
+		const key = sourceKey(source);
+		const offered = new Map(groups.map((row) => [directoryGroupId(directory, row.subject), row]));
+		const chosen = selected === undefined ? undefined : directoryGroupId(directory, selected);
+		const wanted = new Set(imported);
+		if (chosen !== undefined && offered.has(chosen)) wanted.add(chosen);
+		for (const group of wanted) {
+			const external = offered.get(group);
+			if (external !== undefined)
+				await this.#ensureDirectoryGroup(tx, { group, name: external.name, provider: directory.provider });
+			const members = new Set<PersonId>();
+			for (const person of external?.members ?? []) {
+				if ((await tx.get(this.#t.persons, { person })) !== undefined) members.add(person);
+			}
+			for await (const row of tx.rows(
+				this.#t.groupMembers,
+				query(GroupMembers).where((m) => eq(m.group, group)),
+			)) {
+				if (!members.delete(row.person))
+					tx.delete(this.#t.groupMembers, { group, person: row.person, sourceKey: row.sourceKey });
+			}
+			for (const person of members)
+				tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
+		}
+		return chosen !== undefined && offered.has(chosen) ? chosen : null;
+	}
+
+	async #ensureDirectoryGroup(
+		tx: Tx,
+		{ group, name, provider }: { group: GroupId; name: string; provider: string },
+	): Promise<void> {
+		const existing = await tx.get(this.#t.groups, { group });
+		if (existing === undefined)
+			await this.makeGroup(tx, { group, name, managedBy: { kind: "provider", name: provider } });
+		else if (existing.name !== name) tx.put(this.#t.groups, { ...existing, name });
 	}
 
 	/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */

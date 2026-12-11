@@ -75,12 +75,15 @@ describe("Share without the Radius plugin", { skip: BROWSER_SKIP }, () => {
 			await w.page.server.host.root(
 				async (ctx) => {
 					const ref = await ctx.get(Workspace, { workspace: w.team });
-					assert.ok(ref.addMember);
+					assert.ok(ref.addParty);
 					await assert.rejects(
-						ref.addMember(
+						ref.addParty(
 							{
-								directory: { provider: "company", directoryId: "staff" },
-								subject: "member-2",
+								party: {
+									kind: "directoryPerson",
+									directory: { provider: "company", directoryId: "staff" },
+									subject: "member-2",
+								},
 								role: "viewer",
 							},
 							ctx,

@@ -212,6 +212,7 @@ export {
 export { callerOf, callerOfPrincipal } from "../../../plugins/things/callers.ts";
 export {
 	abortWhenLost,
+	type DirectoryGroup,
 	type DirectoryMember,
 	givesTo,
 	OneThing,

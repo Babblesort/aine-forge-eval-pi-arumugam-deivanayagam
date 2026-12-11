@@ -49,7 +49,7 @@ const complete = (subject: string, more: { makes?: "person" | "none"; groups?: s
 			makes: more.makes ?? "person",
 			label: "a browser",
 			kind: "browser",
-			...(more.groups === undefined ? {} : { groups: more.groups }),
+			...(more.groups === undefined ? {} : { groups: { kind: "named", names: more.groups } }),
 		},
 		context,
 	);

@@ -298,10 +298,21 @@ export const WorldFacts = obj({
 /** A row's facts as the World holds them (see `WorldFacts`). */
 export type WorldFacts = Static<typeof WorldFacts>;
 
+/** Provider group identities from a sign-in: named groups or stable subjects in one directory. */
+export const ProviderGroups = union([
+	obj({ kind: lit("named"), names: arr(str({ min: 1, max: 200 })) }),
+	obj({
+		kind: lit("directory"),
+		directoryId: str(),
+		groups: arr(obj({ subject: str(), name: str({ min: 1, max: 200 }) })),
+	}),
+]);
+export type ProviderGroups = Static<typeof ProviderGroups>;
+
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	// 6: `makeWorkspace` takes no starter things.
-	version: 6,
+	// 7: external directory group resolution.
+	version: 7,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -493,13 +504,18 @@ export const ThingsStore = thingsPlugin.local("store", {
 			obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), caller: opt(Caller) }),
 			GroupId,
 		),
+		/** Applies a verified refresh to existing directory groups; creates a selected group when asked. */
+		refreshDirectoryGroups: method(
+			obj({ provider: str(), directoryId: str(), subject: opt(str()) }),
+			union([GroupId, nul()]),
+		),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
 		addToGroup: method(obj({ group: GroupId, person: PersonId, source: Source, caller: opt(Caller) })),
 		/**
-		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
+		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` in that scope (a group of the provider
 		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
 		 */
-		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
+		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: ProviderGroups })),
 		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 		removeFromGroup: method(obj({ group: GroupId, person: PersonId, source: Source })),
 		/**
@@ -1011,7 +1027,14 @@ export type DirectoryMember = {
 	readonly email?: string;
 };
 
-/** The active people directory, such as an organization's directory. Each call of `list` returns its current, verified members. */
+/** A directory group's stable subject and complete set of user subjects (not service accounts). */
+export type DirectoryGroup = {
+	readonly subject: string;
+	readonly name: string;
+	readonly memberSubjects: readonly string[];
+};
+
+/** The active people directory, such as an organization's directory. Each call of `members` returns its current, verified members. */
 export type PeopleDirectoryValue = {
 	/** The name used by SignInFlow for this identity provider. */
 	readonly provider: string;
@@ -1019,14 +1042,16 @@ export type PeopleDirectoryValue = {
 	readonly directoryId: string;
 	/** The directory's display name, e.g. the organization name. */
 	readonly name: string;
-	list(context: Context): Promise<readonly DirectoryMember[]>;
+	members(context: Context): Promise<readonly DirectoryMember[]>;
+	/** The complete current group set and memberships; absent for a directory without group support. */
+	groups?(context: Context): Promise<readonly DirectoryGroup[]>;
 };
 
 /** The first active directory by plugin name, or undefined. Plugins may contribute a watchable to follow sign-in. */
 export const PeopleDirectory = thingsPlugin.registry<
 	PeopleDirectoryValue | undefined,
 	PeopleDirectoryValue | undefined
->("people-directory", { version: 1 });
+>("people-directory", { version: 2 });
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the

@@ -8,7 +8,7 @@ export default defineFacet((_host, self) => {
 		provider: "company",
 		directoryId: "staff",
 		name: "Example Company",
-		list: async () => [
+		members: async () => [
 			{ subject: "member-1", name: "Avery" },
 			{ subject: "member-2", name: "Blake", email: "blake@example.com" },
 		],

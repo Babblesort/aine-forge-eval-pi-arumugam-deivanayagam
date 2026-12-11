@@ -1,7 +1,7 @@
 // Share's Add people (target §14, §18), in a sheet on the make step's frame and the settings rows: Who (People and
 // groups, or Agents: the picker's `people` or the sessions' agents, `useAgentsPicker`), the one to add picked from the
 // searched rows (✓ on it), Their role (a pick of the rungs, Viewer first, the least), then one Add in the foot (held
-// with "Pick someone first." until one is picked): `setRole` for a local party or `addMember` for a directory member.
+// with "Pick someone first." until one is picked): `addParty` resolves either a local party or a directory member.
 // A session's agents given a role
 // outside their session make that session Private in the same commit (target §11, "A setup agent"): the sheet says so
 // before Add, as Private's switch names who stops coming in, unless the session is Private already; while that is
@@ -138,26 +138,21 @@ export function AddPeople({
 										picked === undefined
 											? undefined
 											: action.run(async (ctx) => {
-													if (picked.kind === "local") {
-														await share.setRole(
-															{
-																party: picked.row.party,
-																role,
-																...(thing === undefined ? {} : { thing }),
-															},
-															ctx,
-														);
-													} else {
-														await share.addMember(
-															{
-																directory: picked.identity,
-																subject: picked.member.subject,
-																role,
-																...(thing === undefined ? {} : { thing }),
-															},
-															ctx,
-														);
-													}
+													await share.addParty(
+														{
+															party:
+																picked.kind === "local"
+																	? picked.row.party
+																	: {
+																			kind: "directoryPerson",
+																			directory: picked.identity,
+																			subject: picked.member.subject,
+																		},
+															role,
+															...(thing === undefined ? {} : { thing }),
+														},
+														ctx,
+													);
 													sheet.close();
 												})
 									}

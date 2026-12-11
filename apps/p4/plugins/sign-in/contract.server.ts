@@ -24,6 +24,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { HttpRequest, HttpResponse } from "@earendil-works/p4/v1/server";
+import { ProviderGroups } from "../things/contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /** Where every provider's routes live: `/_p4/sign-in/<name>/` and below, public. */
@@ -126,7 +127,7 @@ const Completed = union([
  * identity. `find` reads existing identity mappings, for example for a directory picker.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		complete: method(
@@ -135,7 +136,7 @@ export const SignInFlow = signInPlugin.local("flow", {
 				subject: str({ min: 1 }),
 				name: str({ min: 1, max: 200 }),
 				makes: oneOf("person", "none"),
-				groups: opt(arr(str({ min: 1, max: 200 }))),
+				groups: opt(ProviderGroups),
 				label: str(),
 				kind: oneOf("browser", "device"),
 			}),
@@ -146,6 +147,8 @@ export const SignInFlow = signInPlugin.local("flow", {
 			obj({ provider: str({ min: 1 }), subjects: arr(str({ min: 1 })) }),
 			arr(obj({ subject: str(), person: SignedInPerson })),
 		),
+		/** Refreshes the active directory's existing provider groups; the provider decides when to call this. */
+		refreshGroups: method(obj({ provider: str({ min: 1 }), directoryId: str() })),
 		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),
 	},

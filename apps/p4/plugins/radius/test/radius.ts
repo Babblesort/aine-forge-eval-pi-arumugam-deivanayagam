@@ -38,7 +38,14 @@ export type StandInRadius = {
 	readonly oauth: StandInOAuth;
 	readonly machines: StandInMachine[];
 	/** Organization directory entries and whether the directory endpoint is available. */
-	readonly members: { user_id: string; email: string; display_name?: string }[];
+	readonly members: {
+		user_id: string;
+		email: string;
+		display_name?: string;
+		role?: "owner" | "admin" | "member";
+		groups?: { id: string; name: string }[];
+	}[];
+	readonly groups: { id: string; name: string }[];
 	directoryDown: boolean;
 	directoryReads(): number;
 	/** The heads the channels sent, in order. */
@@ -94,7 +101,15 @@ export async function startRadius(): Promise<StandInRadius> {
 			directoryReads++;
 			return stand.directoryDown
 				? answer(response, 500, { error: echo })
-				: answer(response, 200, { ok: true, members: stand.members });
+				: answer(response, 200, {
+						ok: true,
+						members: stand.members.map((member) => ({ groups: [], role: "member", ...member })),
+					});
+		}
+		if (request.method === "GET" && url.pathname === `/v1/organizations/${stand.oauth.organization}/groups`) {
+			return stand.directoryDown
+				? answer(response, 500, { error: echo })
+				: answer(response, 200, { ok: true, groups: stand.groups });
 		}
 		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
 			listings++;
@@ -188,6 +203,7 @@ export async function startRadius(): Promise<StandInRadius> {
 		oauth,
 		machines,
 		members: [],
+		groups: [],
 		directoryDown: false,
 		directoryReads: () => directoryReads,
 		heads,

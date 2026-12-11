@@ -5,10 +5,11 @@
 
 import { GroupId, listOf, method, obj, PersonId, Server, type Static, str } from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";
+import { MemberSelection } from "./directory-picker.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** A group as those who may see it see it: its name and who changes its members (neither changes once made). */
+/** A group's name and manager; a directory-managed group's name follows its provider. */
 export const GroupInfo = obj({ group: GroupId, name: str(), managedBy: ManagedBy });
 
 /**
@@ -22,10 +23,10 @@ export type GroupMember = Static<typeof GroupMember>;
 
 /** A group: its info and members for whoever may see it; members changed by whoever passes its manager check. */
 export const Group = thingsPlugin.remote("group", {
-	version: 1,
+	version: 2,
 	params: { group: GroupId },
 	hostAddress: () => Server(),
-	// The info the admission read (the group's row): its object shows it as it was admitted.
+	// Admission reads the group's row; the object follows its live name.
 	admission: obj({ info: GroupInfo }),
 	state: {
 		info: GroupInfo,
@@ -33,10 +34,12 @@ export const Group = thingsPlugin.remote("group", {
 		members: listOf(GroupMember),
 	},
 	methods: {
-		/** Puts `person` into the group (the caller as its source); refused unless the picker offers them the caller. */
-		addMember: method(obj({ person: PersonId })),
+		/** Adds a selected member, verifying a directory identity when needed (owners only for directory members). */
+		addMember: method(MemberSelection),
 		/** Takes `person` out of the group: every row of theirs but a provider's and a share's (theirs to rewrite). */
 		removeMember: method(obj({ person: PersonId })),
 	},
-	ticks: { change: { label: messages.message("tickChange"), gives: ["addMember", "removeMember"] } },
+	ticks: {
+		change: { label: messages.message("tickChange"), gives: ["addMember", "removeMember"] },
+	},
 });

@@ -6,9 +6,9 @@
 // nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each tick they hold grants its
 // members (Move: `removeThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`, `moveWorkspace`, `moveReport`;
 // Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`, `setShowsThings`; Share: `setRole`,
-// `addMember` (owners only), `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick
+// `addParty`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`), and the internal tick
 // `make` (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything (decision 173). Writes go through
-// the things store; `addMember` first resolves the verified directory identity. A role a person or an agent sets is
+// the things store; `addParty` first resolves the verified directory identity. A role a person or an agent sets is
 // by hand (source `manual`, no one's to take back) and records who set it (`by`), the server's the things plugin's;
 // a make keeps who did it (the person, the agent or the plugin) as history.
 // What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role) is
@@ -22,7 +22,6 @@ import {
 	CallerKey,
 	ChildRowOrder,
 	type FacetHost,
-	forbidden,
 	invalid,
 	NO_TIME,
 	nul,
@@ -33,7 +32,7 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, SignInFlow } from "@earendil-works/p4/v1/server";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
@@ -44,13 +43,12 @@ import {
 	heldIdOf,
 	INVITE_PATH,
 	OnPath,
-	OwnerAccess,
 	PeopleDirectory,
 	PiWorkspace,
 	ThingsStore,
 } from "./contract.server.ts";
-import { NO_KIND } from "./contract.ts";
-import { currentDirectory, directoryUnavailable } from "./directory-picker-object.ts";
+import { NO_KIND, type Party } from "./contract.ts";
+import { directoryUse, resolveDirectoryPerson } from "./directory-person.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -151,49 +149,33 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					),
-				addMember: async ({ directory: asked, subject, thing, role }, ctx) => {
-					// Share alone is not enough: the directory belongs to the Pi's owners.
-					const { owner } = await ctx.get(OwnerAccess, { callerKey: key });
-					const requireOwner = () => {
-						if (!owner.value)
-							throw forbidden("things: the owner's only", { message: messages.message("ownersOnly") });
-					};
-					requireOwner();
-					const now = currentDirectory(directory.value, asked);
-					const member = (await now.list(ctx)).find((row) => row.subject === subject);
-					if (directory.value !== now) throw directoryUnavailable();
-					if (member === undefined)
-						throw invalid("args", "things: directory member no longer offered", {
-							message: messages.message("directoryMemberGone"),
-						});
-					const flow = await ctx.get(SignInFlow, {});
-					const [found] = await flow.find({ provider: now.provider, subjects: [subject] }, ctx);
-					let person = found?.person;
-					if (person === undefined || (await store.persons.one.page({ person }, 1, ctx)).items.length === 0) {
-						requireOwner();
-						if (directory.value !== now) throw directoryUnavailable();
-						// Concurrent first adds or a first sign-in can race: the last identity mapping wins.
-						person = await store.createPerson(
-							{ name: member.name, madeBy: { kind: "provider", name: now.provider } },
-							ctx,
-						);
-						await flow.identify({ provider: now.provider, subject, person }, ctx);
-					}
-					requireOwner();
-					if (directory.value !== now) throw directoryUnavailable();
+				addParty: async ({ party: selected, thing, role }, ctx) => {
+					let party: Party;
+					if (selected.kind === "directoryPerson" || selected.kind === "directoryGroup") {
+						const { now, check } = await directoryUse(directory, selected.directory, key, ctx);
+						if (selected.kind === "directoryPerson")
+							party = {
+								kind: "person",
+								person: await resolveDirectoryPerson(now, selected.subject, check, ctx),
+							};
+						else {
+							const group = await store.refreshDirectoryGroups(
+								{ ...selected.directory, subject: selected.subject },
+								ctx,
+							);
+							if (group === null)
+								throw invalid("args", "things: directory group no longer offered", {
+									message: messages.message("directoryMemberGone"),
+								});
+							party = { kind: "group", group };
+						}
+						check();
+					} else party = selected;
 					await store.setRole(
-						{
-							workspace,
-							...(thing === undefined ? {} : { thing }),
-							party: { kind: "person", person },
-							role,
-							caller,
-							source,
-							by: actor,
-						},
+						{ workspace, ...(thing === undefined ? {} : { thing }), party, role, caller, source, by: actor },
 						ctx,
 					);
-					return person;
+					return party;
 				},
 				unsetRole: ({ party, thing }, ctx) =>
 					store.unsetRole({ workspace, ...(thing === undefined ? {} : { thing }), party, caller }, ctx),

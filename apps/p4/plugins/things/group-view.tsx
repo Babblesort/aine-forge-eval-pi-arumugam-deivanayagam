@@ -161,7 +161,7 @@ function Members({
 			)}
 			{change !== undefined && adding ? (
 				<AddMember
-					onAdd={(person, ctx) => change.addMember({ person }, ctx)}
+					onAdd={(person, ctx) => change.addMember({ kind: "person", person }, ctx)}
 					onClose={() => setAdding(false)}
 					workspace={pickerAt}
 				/>

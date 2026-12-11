@@ -72,7 +72,7 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 						person = { person: made, name };
 					}
 					if (groups !== undefined) {
-						await store.setProviderGroups({ provider, person: person.person, groups: [...groups] }, ctx);
+						await store.setProviderGroups({ provider, person: person.person, groups }, ctx);
 					}
 					const issued = await signIns.issue({ ...person, provider, subject, label, kind }, ctx);
 					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may
@@ -83,6 +83,10 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 					}
 					return { kind: "signed-in" as const, person: person.person, issued };
 				}),
+			refreshGroups: async (directory, ctx) => {
+				await store.refreshDirectoryGroups(directory, ctx);
+				return null;
+			},
 			identify: async ({ provider, subject, person }, ctx) => {
 				await self.tx(async (tx) => {
 					tx.put(identities, { provider, subject, person });

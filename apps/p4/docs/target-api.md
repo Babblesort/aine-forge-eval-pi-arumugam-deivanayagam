@@ -1796,7 +1796,7 @@ removes and renames in every session below P.
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` with `moveReport({ workspace, to })` (moves it with its subtree, Move here and at `to`: "Moving a workspace", below). Linking is dropped: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Show things from above" switch); hidden rows in lists |
-| **Share** (`share`) | Admin | `setRole`, `addMember` (owners only), `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup` (section 10); the picker (`usePicker`, section 14) |
+| **Share** (`share`) | Admin | `setRole`, `addParty` (directory parties: owners only), `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup` (section 10); the picker (`usePicker`, section 14) |
 
 - **`info`, `children` and `makes`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by `present`:
   present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings, touchedAt, attention,
@@ -2951,7 +2951,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   workspace.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }` in the one row
   shape, one row per source that put the person in, whole: a group is at most an organization's
-  size) for those who may see them, and `addMember({ person })`, `removeMember({ person })` (the tick `change`) for its
+  size) for those who may see them, and `addMember({ kind: "person", person })` or `addMember({ kind: "directoryPerson", directory, subject })` (directory members: owners only), and `removeMember({ person })` (the tick `change`) for its
   manager; `removeMember` takes every row of the person's but a provider's (`takenByRemoveMember`, the same rule the
   group page offers Remove by). No group removal in this rework, as on main: a group goes with its manager
   (a workspace-managed group with its workspace). Its admission follows the World's group view (`GroupAccess`), one
@@ -2959,7 +2959,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   14): `change` for the server and its manager, `see` for a member, an owner or one it is present for (looked for only
   where the group's lines and the caller's meet, the deeper of each pair on one path) who sees people there, else
   nothing (an agent that doesn't manage it included), live as roles are set and unset, while the group's row
-  exists; `info` is that row as the admission read it (a group's name and manager never change), so a group removed
+  exists; `info` follows the group's row, so a directory group can be renamed and a group removed
   while held denies its holders and fails nothing.
 - **`Person { person }`** (`/v1`, `usePerson` on the page) is what the person themself and the owners hold of a person:
   `info` (`{ person, name, owner }`, the row read live) and `groups` (a list of `{ group, name, managedBy, source }`,
@@ -3147,18 +3147,31 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the link's page
   posts the fragment's token, which never reaches a server log.
 
-- **Organization people in Share.** A server plugin contributes `PeopleDirectory` as a value or a watchable
+- **Organization people and groups in Share.** A server plugin contributes `PeopleDirectory` as a value or a watchable
   (`undefined` while unavailable). The first active contribution by plugin name supplies the directory. Its
   `provider` is the identity provider's name in `SignInFlow`, `directoryId` identifies the current directory
-  within the provider, `name` is its heading, and `list(context)` returns current verified members (stable provider
+  within the provider, `name` is its heading, and `members(context)` returns current verified members (stable provider
   subjects, names of 1–200 characters, optional emails). The provider's credentials and requests stay server-side.
-  An owner searches the directory alongside local people; `SignInFlow.find` reads existing identity mappings.
-  The workspace's `addMember` call (Share and owner only) checks current directory membership, creates a person
-  when needed and maps it with `identify` without issuing a sign-in, then writes a role with the existing Share
-  checks. For now, simultaneous first adds or sign-in can race, leaving
-  a role on a duplicate person: the last identity mapping wins. With no directory provider installed, the
-  local picker works as before. Radius contributes while its account shows signed in, not while a device code is
-  pending; it is one contributor, not a dependency of sharing.
+  An owner searches the directory alongside local people in Share. `SignInFlow.find` reads existing person mappings.
+  The workspace's `addParty`
+  (Share) and a managed group's `addMember` accept local parties or directory identities. For directory recipients
+  they additionally check ownership and verify the selected identity now,
+  resolve or create its person and map it with `identify` without issuing a sign-in, then use the ordinary
+  role or membership write. For now, simultaneous first adds or sign-in can race: the last identity mapping wins.
+  A directory with groups also supplies `groups(context)`, returning the complete groups and their human member
+  subjects, available through the owner's `DirectoryPicker.groups` method. Sharing with one through `addParty`
+  creates or reuses an ordinary provider-managed Pi group whose id encodes the provider,
+  directory ID and group subject; no mapping table is needed. Only existing mapped persons become group members.
+  Sign-in uses the same group identities when `groups` in `SignInFlow.complete` is
+  `{ kind: "directory", directoryId, groups: [{ subject, name }, ...] }`; providers with name-only groups use
+  `{ kind: "named", names }`. Things applies the membership changes in its ordinary group tables. The provider
+  calls `SignInFlow.refreshGroups({ provider, directoryId })` when it needs to refresh its existing directory groups
+  (Radius does so at sign-in and once a minute); sharing with a directory group also verifies it now.
+  Renames keep group identities and roles. Missing or
+  unavailable directories or groups suspend their group-derived access (not individual shares or Pi-managed group
+  memberships), retaining the group and role assignments. A restart verifies memberships again before restoring access.
+  With no directory provider installed, local sharing continues to work. Radius contributes while its account shows
+  signed in, not while a device code is pending; it is one contributor, not a dependency of sharing.
 
 ---
 

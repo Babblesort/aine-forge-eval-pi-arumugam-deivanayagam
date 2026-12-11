@@ -61,6 +61,7 @@ import {
 	type CheckedFrom,
 	type KindHook,
 	KindHooks,
+	PeopleDirectory,
 	Selections,
 	SignOuts,
 	ThingInterfaces,
@@ -71,6 +72,7 @@ import {
 	type WorldFacts,
 } from "./contract.server.ts";
 import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { directoryRefresh } from "./directory-groups.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
@@ -187,6 +189,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const q = namedQueries(self, t);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
+		const directory = self.registry(PeopleDirectory);
+		const refreshDirectoryGroups = directoryRefresh(self, caches, people, directory);
+		self.on(directory, async (_call, ctx) => {
+			await self.tx((tx) => {
+				const now = directory.value;
+				return people.clearDirectoryGroups(tx, caches.groups.rows(), now?.groups === undefined ? undefined : now);
+			}, ctx);
+		});
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
 		// question of the World never mixes two generations of a kind.
 		let installed: ReadonlyMap<KindName, TableItem<KindInfo>> | undefined;
@@ -305,6 +315,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 				await self.tx(async (tx) => {
+					people.clearDirectoryGroups(tx, caches.groups.rows());
 					const pi = await tree.ensurePi(tx);
 					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
 					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
@@ -703,6 +714,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
 				),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
+			refreshDirectoryGroups,
 			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>
 				write(
 					async (tx) => people.makeGroup(tx, { name, managedBy: { kind: "workspace", workspace } }),
@@ -719,7 +731,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 					guarded(
 						caller,
-						(c) => offerCheck({ caller: c, party: { kind: "person", person: args.person } }),
+						(c) =>
+							allOf(
+								makeCheck(args.group, c),
+								offerCheck({ caller: c, party: { kind: "person", person: args.person } }),
+							),
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),

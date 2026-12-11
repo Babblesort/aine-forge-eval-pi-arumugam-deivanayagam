@@ -17,7 +17,7 @@ import type { Audience } from "./rung-table.ts";
 import { useThingHold } from "./thing-page.ts";
 import type { Workspace } from "./workspace.ts";
 
-/** The reference's methods Share holders call (setRole, addMember, unsetRole, setPrivate, invite, revokeInvite, makeGroup). */
+/** The reference's methods Share holders call (setRole, addParty, unsetRole, setPrivate, invite, revokeInvite, makeGroup). */
 export type ShareTicks = WithTicks<typeof Workspace, ["share"]>;
 
 /**
